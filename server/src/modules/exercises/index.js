@@ -10,6 +10,13 @@ export const tables = `
         "group" TEXT NOT NULL,
         targetReps INTEGER NOT NULL,
         archived INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS exercise_undo (
+        exerciseId INTEGER PRIMARY KEY REFERENCES exercises(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        "group" TEXT NOT NULL,
+        targetReps INTEGER NOT NULL,
+        archived INTEGER NOT NULL
     )
 `;
 
@@ -53,12 +60,30 @@ export function routes(api, db) {
         });
         if (Object.keys(changes).length === 0) throw badRequest("At least one field is required");
         if (changes.name !== undefined) assertNameAvailable(db, changes.name, id);
-        const current = db.prepare("SELECT id FROM exercises WHERE id = ?").get(id);
+        const current = db.prepare("SELECT * FROM exercises WHERE id = ?").get(id);
         if (!current) throw notFound("Exercise not found");
         const columns = { name: "name", group: '"group"', targetReps: "targetReps", archived: "archived" };
-        const entries = Object.entries(changes);
-        const assignments = entries.map(([field]) => `${columns[field]} = ?`).join(", ");
-        db.prepare(`UPDATE exercises SET ${assignments} WHERE id = ?`).run(...entries.map(([, value]) => value), id);
+        const entries = Object.entries(changes).filter(([field, value]) => current[columns[field]] !== value);
+        if (entries.length > 0) {
+            db.prepare(`INSERT OR REPLACE INTO exercise_undo (exerciseId, name, "group", targetReps, archived) VALUES (?, ?, ?, ?, ?)`)
+                .run(id, current.name, current.group, current.targetReps, current.archived);
+            const assignments = entries.map(([field]) => `${columns[field]} = ?`).join(", ");
+            db.prepare(`UPDATE exercises SET ${assignments} WHERE id = ?`).run(...entries.map(([, value]) => value), id);
+        }
+        const row = db.prepare("SELECT * FROM exercises WHERE id = ?").get(id);
+        response.json({ ...row, id: Number(row.id), archived: Boolean(row.archived) });
+    });
+
+    api.post("/exercises/:id/undo", (request, response) => {
+        const id = readId(request.params, "id");
+        const current = db.prepare("SELECT id FROM exercises WHERE id = ?").get(id);
+        if (!current) throw notFound("Exercise not found");
+        const previous = db.prepare("SELECT * FROM exercise_undo WHERE exerciseId = ?").get(id);
+        if (!previous) throw conflict("Nothing to undo");
+        assertNameAvailable(db, previous.name, id);
+        db.prepare('UPDATE exercises SET name = ?, "group" = ?, targetReps = ?, archived = ? WHERE id = ?')
+            .run(previous.name, previous.group, previous.targetReps, previous.archived, id);
+        db.prepare("DELETE FROM exercise_undo WHERE exerciseId = ?").run(id);
         const row = db.prepare("SELECT * FROM exercises WHERE id = ?").get(id);
         response.json({ ...row, id: Number(row.id), archived: Boolean(row.archived) });
     });
