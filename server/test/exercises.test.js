@@ -21,6 +21,15 @@ test("GET /api/exercises orders names without regard to case", async (t) => {
     assert.deepEqual(result.body.map(({ name }) => name), ["Apple", "banana", "zebra"]);
 });
 
+test("GET /api/exercises.csv returns the header for an empty export", async (t) => {
+    const request = await startApp(t);
+    const result = await request("GET", "/api/exercises.csv");
+    assert.equal(result.status, 200);
+    assert.match(result.headers.get("content-type"), /^text\/csv/);
+    assert.equal(result.body, "name,group,targetReps\n");
+    assert.ok(result.body.endsWith("\n"));
+});
+
 test("GET /api/exercises.csv exports sorted active exercises with escaped fields", async (t) => {
     const request = await startApp(t);
     await request("POST", "/api/exercises", exercise("Zulu", "legs", 8));
