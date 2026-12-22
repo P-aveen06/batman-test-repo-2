@@ -66,6 +66,48 @@ describe("Exercises page", () => {
         expect(request).toHaveBeenCalledWith("GET", "/exercises");
     });
 
+    it("edits, archives, shows archived exercises, and restores them", async () => {
+        let saved = [];
+        request.mockImplementation(async (method, path, body) => {
+            if (method === "GET") return path.includes("archived=true") ? saved.filter((item) => item.archived) : saved.filter((item) => !item.archived);
+            if (method === "POST") {
+                saved = [{ ...exercise, ...body }];
+                return saved[0];
+            }
+            if (method === "PATCH") {
+                saved = saved.map((item) => item.id === Number(path.split("/").pop()) ? { ...item, ...body } : item);
+                return saved[0];
+            }
+            return [];
+        });
+        renderApp("/exercises");
+        await screen.findByText("No exercises yet");
+        fillExercise();
+        fireEvent.click(screen.getByRole("button", { name: "Add exercise" }));
+        expect(await screen.findByRole("button", { name: "Edit Squat" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Archive Squat" })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Edit Squat" }));
+        expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+        expect(screen.getByLabelText("Name")).toHaveValue("Squat");
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(screen.getByRole("button", { name: "Add exercise" })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Edit Squat" }));
+        fireEvent.change(screen.getByLabelText("Target reps"), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByText("10")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("PATCH", "/exercises/1", { name: "Squat", group: "legs", targetReps: 10 });
+
+        fireEvent.click(screen.getByRole("button", { name: "Archive Squat" }));
+        expect(await screen.findByText("No exercises yet")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
+        expect(await screen.findByRole("button", { name: "Restore Squat" })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Restore Squat" }));
+        expect(await screen.findByRole("button", { name: "Archive Squat" })).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("PATCH", "/exercises/1", { archived: false });
+    });
+
     it("keeps values when the API rejects a duplicate name", async () => {
         request.mockImplementation(async (method) => {
             if (method === "POST") throw new Error("Name already in use");
