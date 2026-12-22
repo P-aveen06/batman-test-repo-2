@@ -30,6 +30,52 @@ describe("Exercises page", () => {
         expect(await screen.findByText("No exercises yet")).toBeInTheDocument();
     });
 
+    it("shows group filter controls with All groups selected initially", async () => {
+        renderApp("/exercises");
+        await screen.findByText("No exercises yet");
+        expect(screen.getByText("Show")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "All groups" })).toHaveAttribute("aria-pressed", "true");
+        for (const group of ["legs", "back", "chest", "arms", "core"]) {
+            expect(screen.getByRole("button", { name: `Only ${group}` })).toHaveAttribute("aria-pressed", "false");
+        }
+    });
+
+    it("filters by a selected group, updates the URL, and retains it after reload", async () => {
+        const exercises = [exercise, { ...exercise, id: 2, name: "Row", group: "back" }];
+        request.mockImplementation(async (method) => method === "GET" ? exercises : exercise);
+        const { unmount } = renderApp("/exercises");
+        expect(await screen.findByText("Row")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Only legs" }));
+        expect(screen.getByText("Squat")).toBeInTheDocument();
+        expect(screen.queryByText("Row")).not.toBeInTheDocument();
+        expect(window.location.pathname + window.location.search).toBe("/exercises?group=legs");
+        unmount();
+        renderApp("/exercises?group=legs");
+        expect(await screen.findByText("Squat")).toBeInTheDocument();
+        expect(screen.queryByText("Row")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Only legs" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("reads a group from the address and defaults unknown groups to All groups", async () => {
+        const exercises = [exercise, { ...exercise, id: 2, name: "Row", group: "back" }];
+        request.mockImplementation(async (method) => method === "GET" ? exercises : exercise);
+        const { unmount } = renderApp("/exercises?group=legs");
+        expect(await screen.findByText("Squat")).toBeInTheDocument();
+        expect(screen.queryByText("Row")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Only legs" })).toHaveAttribute("aria-pressed", "true");
+        unmount();
+        renderApp("/exercises?group=unknown");
+        expect(await screen.findByText("Row")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "All groups" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("shows a group-specific empty state", async () => {
+        renderApp("/exercises");
+        await screen.findByText("No exercises yet");
+        fireEvent.click(screen.getByRole("button", { name: "Only core" }));
+        expect(await screen.findByText("No exercises in this group")).toBeInTheDocument();
+    });
+
     it("shows the add form controls", async () => {
         renderApp("/exercises");
         await screen.findByText("No exercises yet");
