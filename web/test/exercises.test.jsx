@@ -25,6 +25,11 @@ describe("Exercises page", () => {
         expect(await screen.findByRole("heading", { name: "Exercises" })).toBeInTheDocument();
     });
 
+    it("links to the CSV download", async () => {
+        renderApp("/exercises");
+        expect(await screen.findByRole("link", { name: "Download CSV" })).toHaveAttribute("href", "/api/exercises.csv");
+    });
+
     it("shows the empty state", async () => {
         renderApp("/exercises");
         expect(await screen.findByText("No exercises yet")).toBeInTheDocument();

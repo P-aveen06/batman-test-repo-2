@@ -34,7 +34,9 @@ export async function startApp(t, options = {}) {
             body: encodeBody(body),
         });
         const text = await response.text();
-        return { status: response.status, body: text === "" ? undefined : decodeBody(text, response) };
+        const result = { status: response.status, body: text === "" ? undefined : decodeBody(text, response) };
+        Object.defineProperty(result, "headers", { value: response.headers });
+        return result;
     };
 }
 

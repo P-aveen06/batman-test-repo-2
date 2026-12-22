@@ -38,6 +38,7 @@ function ExercisesPage() {
     return (
         <section>
             <h1>Exercises</h1>
+            <a href="/api/exercises.csv">Download CSV</a>
             <Notice>{error?.message}</Notice>
             {loading ? <p>Loading exercises</p> : null}
             <DataTable
