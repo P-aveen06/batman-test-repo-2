@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { request } from "../../api.js";
 import ChoiceField from "../../components/ChoiceField.jsx";
 import DataTable from "../../components/DataTable.jsx";
@@ -12,15 +12,26 @@ const groupLabels = { legs: "Legs", back: "Back", chest: "Chest", arms: "Arms", 
 const initialValues = { name: "", group: "", targetReps: "" };
 
 function ExercisesPage() {
-    const loadExercises = useCallback(() => request("GET", "/exercises"), []);
-    const { data, error, loading, reload } = useLoad(loadExercises, []);
+    const [editing, setEditing] = useState(null);
+    const [showArchived, setShowArchived] = useState(false);
+    const loadExercises = useCallback(() => request("GET", `/exercises${showArchived ? "?archived=true" : ""}`), [showArchived]);
+    const { data, error, loading, reload } = useLoad(loadExercises, [showArchived]);
+    const visibleExercises = data ?? [];
 
-    async function addExercise(values) {
-        await request("POST", "/exercises", {
-            name: values.name,
-            group: values.group,
-            targetReps: Number(values.targetReps),
-        });
+    async function saveExercise(values) {
+        const body = { name: values.name, group: values.group, targetReps: Number(values.targetReps) };
+        if (editing) {
+            await request("PATCH", `/exercises/${editing.id}`, body);
+            setEditing(null);
+        } else {
+            await request("POST", "/exercises", body);
+        }
+        reload();
+    }
+
+    async function setArchived(exercise, archived) {
+        await request("PATCH", `/exercises/${exercise.id}`, { archived });
+        if (!archived) setShowArchived(false);
         reload();
     }
 
@@ -34,11 +45,17 @@ function ExercisesPage() {
                     { header: "Name", render: (exercise) => exercise.name },
                     { header: "Group", render: (exercise) => groupLabels[exercise.group] },
                     { header: "Target reps", render: (exercise) => exercise.targetReps },
+                    { header: "Actions", render: (exercise) => exercise.archived
+                        ? <button type="button" className="button secondary" onClick={() => setArchived(exercise, false)}>Restore {exercise.name}</button>
+                        : <><button type="button" className="button secondary" onClick={() => setEditing(exercise)}>Edit {exercise.name}</button>{" "}<button type="button" className="button danger" onClick={() => setArchived(exercise, true)}>Archive {exercise.name}</button></> },
                 ]}
-                rows={data ?? []}
-                emptyText="No exercises yet"
+                rows={visibleExercises}
+                emptyText={showArchived ? "No archived exercises" : "No exercises yet"}
             />
-            <Form initialValues={initialValues} submitLabel="Add exercise" onSubmit={addExercise}>
+            <button type="button" className="button secondary" onClick={() => setShowArchived((current) => !current)}>
+                {showArchived ? "Hide archived" : "Show archived"}
+            </button>
+            <Form key={editing?.id ?? "new"} initialValues={editing ? { name: editing.name, group: editing.group, targetReps: String(editing.targetReps) } : initialValues} submitLabel={editing ? "Save changes" : "Add exercise"} onSubmit={saveExercise} onCancel={editing ? () => setEditing(null) : undefined}>
                 <Field label="Name" name="name" />
                 <ChoiceField
                     label="Group"
