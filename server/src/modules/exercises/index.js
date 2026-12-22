@@ -25,6 +25,11 @@ function assertNameAvailable(db, name, excludingId) {
     if (row && Number(row.id) !== excludingId) throw conflict("Name already in use");
 }
 
+function escapeCsv(value) {
+    const text = String(value);
+    return /[,"\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
 export function routes(api, db) {
     api.post("/exercises", (request, response) => {
         const name = readText(request.body, "name");
@@ -86,6 +91,15 @@ export function routes(api, db) {
         db.prepare("DELETE FROM exercise_undo WHERE exerciseId = ?").run(id);
         const row = db.prepare("SELECT * FROM exercises WHERE id = ?").get(id);
         response.json({ ...row, id: Number(row.id), archived: Boolean(row.archived) });
+    });
+
+    api.get("/exercises.csv", (_request, response) => {
+        const rows = db.prepare(`
+            SELECT name, "group", targetReps FROM exercises
+            WHERE archived = 0 ORDER BY name COLLATE NOCASE
+        `).all();
+        const csv = ["name,group,targetReps", ...rows.map((row) => [row.name, row.group, row.targetReps].map(escapeCsv).join(","))].join("\n") + "\n";
+        response.type("text/csv").send(csv);
     });
 
     api.get("/exercises/:id", (request, response) => {
