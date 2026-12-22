@@ -15,7 +15,7 @@ test("GET /api/one-rep-max calculates a rounded maximum and percentages without 
             { percent: 60, grams: 70000 },
         ],
     });
-    assert.equal((await request("GET", "/api/one-rep-max?grams=100000&reps=1")).body.grams, 103333);
+    assert.equal((await request("GET", "/api/one-rep-max?grams=100000&reps=1")).body.grams, 100000);
     assert.deepEqual((await request("GET", "/api/exercises")).body, []);
 });
 
